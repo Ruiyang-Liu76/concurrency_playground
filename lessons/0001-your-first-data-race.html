@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your First Data Race</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<main>
+  <div class="kicker">Lesson 1 · Phase 1: Threads, races, mutexes</div>
+  <h1>Your first data race</h1>
+  <p class="subtitle">Write a data race. See it lose updates. See the optimizer hide it. Then use ThreadSanitizer to find the line.</p>
+  <div class="meta"><span>Time: 40 min</span><span>Book: CCiA §3.1, §5.1.2</span><span>Lab: <code>labs/01-race/</code></span><span id="quiz-score"></span></div>
+
+  <div class="callout rule">
+    <span class="label">Result of this lesson</span>
+    At the end of this lesson, you have these items:
+    <ul style="margin:.3rem 0 0">
+      <li>A program that you typed. The program has a data race.</li>
+      <li>Proof of the data race from a tool, not from the output.</li>
+      <li>Three fixes, with times that you measured.</li>
+      <li>A 60-second answer to a frequent interview question.</li>
+    </ul>
+  </div>
+
+  <h2><span class="step">0</span>Warm-up: recall from your book</h2>
+  <p>You read CCiA chapters 1–3. Answer these questions from memory. Do not look at the book. The effort of recall is the purpose. It helps you keep the knowledge for a long time.</p>
+
+  <div class="recall">
+    <p class="q">1. A <code>std::thread</code> object is destroyed while it is still joinable. What occurs?</p>
+    <textarea placeholder="From memory..."></textarea>
+    <div class="reveal">The program calls <code>std::terminate()</code> and stops. Before a <code>std::thread</code> object is destroyed, you must call <code>join()</code> or <code>detach()</code> on it. This rule applies on all paths, also when an exception occurs (CCiA §2.1.3). In C++20, the destructor of <code>std::jthread</code> calls <code>join()</code> automatically.</div>
+  </div>
+
+  <div class="recall">
+    <p class="q">2. Write the line that locks <code>std::mutex m</code> until the end of the current scope.</p>
+    <textarea placeholder="std::..."></textarea>
+    <div class="reveal"><code>std::lock_guard&lt;std::mutex&gt; lk(m);</code><br>These forms are also correct: <code>std::lock_guard lk(m);</code> (C++17 class template argument deduction) and <code>std::scoped_lock lk(m);</code>.<br>A frequent bug is to forget the variable name. <code>std::lock_guard&lt;std::mutex&gt;{m};</code> makes a temporary object, which unlocks the mutex at the end of the same line. <code>std::lock_guard&lt;std::mutex&gt;(m);</code> is worse: the compiler reads it as the declaration of a new variable <code>m</code>. Always give the guard a name.</div>
+  </div>
+
+  <div class="recall">
+    <p class="q">3. Use your own words. What is a <em>data race</em>? (An approximate answer is satisfactory. Section 1 gives the exact definition.)</p>
+    <textarea placeholder="A data race is..."></textarea>
+    <div class="reveal">Compare your answer with the definition in Section 1. Find the part that your answer does not include. Many people forget the condition "neither access happens before the other".</div>
+  </div>
+
+  <h2><span class="step">1</span>The necessary knowledge</h2>
+
+  <h3>The definition in the standard</h3>
+  <p>Two accesses <em>conflict</em> if they access the same memory location and at least one access is a write. A program has a <strong>data race</strong> if all these conditions are true:<sup class="cite"><a href="https://en.cppreference.com/w/cpp/language/memory_model">[cppreference]</a></sup></p>
+  <ul>
+    <li>Two conflicting accesses occur in different threads.</li>
+    <li>At least one access is not atomic.</li>
+    <li>Neither access <em>happens before</em> the other.</li>
+  </ul>
+  <div class="callout warn"><span class="label">Key fact</span>A data race is <strong>undefined behavior</strong>. The result is not only "a number that is a little wrong". The compiler can assume that a data race never occurs. It optimizes the code on this assumption.</div>
+  <span class="sidenote">"Happens before" is the most important idea in the memory model. Phase 3 is about this idea. For now, know one example: one thread unlocks a mutex, and a different thread then locks the same mutex. The operations before the unlock happen before the operations after the lock.</span>
+
+  <h3>Why <code>++counter</code> has three steps</h3>
+  <p>On your M2, a non-atomic increment becomes approximately three instructions: <code>ldr</code> (load), <code>add</code>, and <code>str</code> (store). Thread A and thread B can both load 41 before one of them stores. Then both threads store 42, and one increment is lost. This operation is a <em>read-modify-write</em> that is not atomic.</p>
+  <pre>Thread A: load 41 ─────── add → 42 ── store 42
+Thread B:     load 41 ── add → 42 ──────────── store 42     ← the update from A is lost</pre>
+
+  <h3>A data race is not the same as a race condition</h3>
+  <p>A <strong>race condition</strong> is a bug where the result changes with the relative timing of threads. A <strong>data race</strong> is one specific type that the standard defines: conflicting accesses without synchronization. A race condition can occur without a data race.</p>
+  <p>Example: each operation has a lock, but the logic uses two locks. You call <code>empty()</code>, then you call <code>pop()</code>. A different thread can remove the last item between the two calls. CCiA §3.1.1 and §3.2.3 describe this problem. Lesson 3 is about it.</p>
+
+  <h2><span class="step">2</span>Lab: write it, break it, prove it, fix it</h2>
+  <div class="callout"><span class="label">House rule</span>Type all the code yourself. The file <code>.vscode/settings.json</code> disables inline AI completion in this workspace. If an extension (for example, Copilot) still suggests code, disable it for this folder. The <a href="../reference/lab-toolkit.html">lab toolkit</a> gives all the build commands.</div>
+
+  <h3>Specification: <code>labs/01-race/main.cpp</code></h3>
+  <ul>
+    <li>Use the constants <code>kThreads = 4</code> and <code>kIters = 1'000'000</code>.</li>
+    <li>Use a shared global variable: <code>long counter = 0;</code></li>
+    <li>Start <code>kThreads</code> threads. Each thread does <code>++counter</code> <code>kIters</code> times. Join all the threads.</li>
+    <li>Print <code>expected</code>, <code>actual</code>, and <code>lost = expected - actual</code>.</li>
+    <li>Read the mode from <code>argv[1]</code>: <code>racy</code> | <code>mutex</code> | <code>atomic</code> | <code>local</code>. For now, write only the <code>racy</code> mode.</li>
+  </ul>
+  <details><summary class="small">Hints (no code). Use them only after 5 minutes without progress.</summary>
+    <p class="small">Headers: <code>&lt;thread&gt;</code>, <code>&lt;vector&gt;</code>, <code>&lt;iostream&gt;</code>, <code>&lt;string&gt;</code>. Keep the threads in a <code>std::vector&lt;std::thread&gt;</code>. Give a lambda to <code>emplace_back</code>. Use a range-for loop over the vector to call <code>join()</code>. To compare the mode, use <code>std::string_view(argv[1]) == "racy"</code>. If you still cannot continue, paste your code into the chat.</p>
+  </details>
+
+  <ol class="steps">
+    <li>
+      <strong>Predict the result before you run the program.</strong>
+      <div class="predict">
+        <p class="q">The correct total is 4,000,000. What is the approximate value of <code>actual</code> (a) in the <code>debug</code> build (-O0) and (b) in the <code>release</code> build (-O3)? Does the value change between runs?</p>
+        <textarea placeholder="(a) debug: ...   (b) release: ...   changes? ..."></textarea>
+        <div class="reveal">
+          <p><strong>Run the program before you read more:</strong> <code>cmake --preset debug &amp;&amp; cmake --build --preset debug &amp;&amp; ./build/debug/01-race racy</code>. Do this three times. Then do the same steps with the <code>release</code> preset.</p>
+          <p>On the M2, you will probably see these results. At <strong>-O0</strong>, many updates are lost, and the number changes in each run. In my test, a version with 2 threads kept only approximately half of its increments. At <strong>-O3</strong>, you will probably see the exactly correct total in each run.</p>
+          <p>The reason: the compiler assumes that no data race occurs. Thus, it can load <code>counter</code> one time, add 1,000,000 in a register, and store one time. The time window where the threads can interfere becomes almost zero. <strong>The bug is still there. It is only hidden.</strong> This is what undefined behavior looks like in practice.</p>
+          <p class="small">Bonus (5 min): Look at the assembly. Use <code>clang++ -std=c++20 -O3 -S labs/01-race/main.cpp -o - | less</code>, or paste the code into <a href="https://godbolt.org">godbolt.org</a>. Is there a loop around the increment? Tell me what you find.</p>
+        </div>
+      </div>
+    </li>
+    <li>
+      <strong>Prove the data race with a tool, not with the output.</strong> Build with the <code>tsan</code> preset and run the <code>racy</code> mode. Use the <a href="../reference/lab-toolkit.html">TSan guide</a> to find these items: (a) the two conflicting accesses, (b) their line numbers, (c) the variable. Note: TSan finds the data race also at -O2, where the output looked correct.
+    </li>
+    <li>
+      <strong>Fix the data race in three ways.</strong> Add each fix as a new mode in the same file:
+      <ul>
+        <li><code>mutex</code>: Put a <code>std::mutex</code> and a <code>std::lock_guard</code> around each increment.</li>
+        <li><code>atomic</code>: Use a <code>std::atomic&lt;long&gt;</code> counter. Use a different variable, so that the <code>racy</code> mode continues to work.</li>
+        <li><code>local</code>: Each thread counts into its own local variable. At the end, each thread adds its local value to the shared total one time, safely.</li>
+      </ul>
+      Run each fix with the <code>tsan</code> preset. Each fix must print the correct total <em>and</em> give zero TSan warnings.
+    </li>
+    <li>
+      <strong>Predict the cost, then measure it.</strong> Put the <a href="../reference/lab-toolkit.html">timer code</a> around the thread work. Print the time in microseconds.
+      <div class="predict">
+        <p class="q">Put <code>mutex</code>, <code>atomic</code> and <code>local</code> in sequence, from fastest to slowest, in the <code>release</code> build. How many times slower is the slowest mode than the fastest mode? Make a guess.</p>
+        <textarea placeholder="fastest ... slowest, ratio ~ ...x"></textarea>
+        <div class="reveal">
+          <p>Now measure. Use the <code>release</code> build, not TSan. Do three runs for each mode. Usually, <code>local</code> is much faster than <code>atomic</code>, and <code>atomic</code> is faster than <code>mutex</code>. But <strong>your</strong> numbers are the important numbers. Send them to me.</p>
+          <p>Why <code>local</code> is the fastest: the threads do not write to the same memory, so there is nothing to coordinate. With <code>atomic</code> and <code>mutex</code>, each increment moves the cache line that holds the counter from one core to a different core. The name of this effect is <em>cache-line ping-pong</em>. You will measure it in Phase 4.</p>
+          <div class="callout interview"><span class="label">HFT lesson, day one</span>The fastest synchronization is the synchronization that your design removes. Low-latency systems give each item of data a single writer. Remember this idea. It is the reason that trading systems use the SPSC queue (Phase 5) so much.</div>
+        </div>
+      </div>
+    </li>
+  </ol>
+
+  <h2><span class="step">3</span>Test your knowledge</h2>
+
+  <div class="quiz" data-answer="1">
+    <p class="q">There is no mutex, no atomic, and no other synchronization. Which item is a data race on a shared <code>int x</code>?</p>
+    <button class="opt">Two threads read x and never write x</button>
+    <button class="opt">One thread writes x, and another reads x</button>
+    <button class="opt">Two threads write different items of one array</button>
+    <button class="opt">Main writes x, then starts the reader thread</button>
+    <div class="feedback" data-right="A data race has conflicting accesses (at least one write) in different threads, with no happens-before relation. Two reads never conflict. Different array items are different memory locations (CCiA §5.1.2). The std::thread constructor synchronizes with the start of the thread function. Thus, a write before the thread starts is safely visible to the new thread." data-wrong="A data race needs three conditions: the same memory location, at least one write, and no happens-before relation. Examine each item for all three conditions. Hint: the std::thread constructor makes a happens-before relation with the function of the new thread."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <p class="q">Your racy program printed exactly 4,000,000 at -O3, in five runs. What can you conclude?</p>
+    <button class="opt">The program is correct on this specific machine</button>
+    <button class="opt">The optimizer removed the data race for you</button>
+    <button class="opt">Nothing, because undefined behavior can also look correct</button>
+    <button class="opt">Small integer counters do not need a mutex</button>
+    <div class="feedback" data-right="A data race is undefined behavior, whatever the output is. A different compiler version, inline decision, or CPU can make the lost updates occur again. Thus, we prove correctness with TSan and with logic, never with the output." data-wrong="The optimizer did not remove the data race. It assumed that there was no data race. The code is still undefined behavior, and TSan still reports it. Output that looks correct does not prove that a program with a data race is correct."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <p class="q">Which item is a race condition, but <em>not</em> a data race?</p>
+    <button class="opt">Two threads do ++counter without a lock</button>
+    <button class="opt">Two threads read a const global together</button>
+    <button class="opt">Unlocked write and read of a flag</button>
+    <button class="opt">Locked empty() check, then a locked pop()</button>
+    <div class="feedback" data-right="Each call has a lock, so there is no data race. But a different thread can pop between your empty() and your pop(). Thus, the result changes with the timing: this is a race condition. Lesson 3 is about this interface race." data-wrong="Two of the other items are data races (conflicting accesses without synchronization). Two reads are neither. Find the item where each access has protection, but the logic still changes with the timing."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <p class="q">Why is the <code>local</code> fix much faster than <code>atomic</code> or <code>mutex</code>?</p>
+    <button class="opt">The threads do not write to one shared cache line</button>
+    <button class="opt">The compiler puts local variables in a faster memory chip</button>
+    <button class="opt">The compiler divides the local loop across all the cores</button>
+    <button class="opt">Atomics and mutexes always make a call into the kernel</button>
+    <div class="feedback" data-right="In the loop, there are no shared writes, so the cores have nothing to coordinate. Shared writes move the cache line between cores at each increment. (A mutex without contention usually does not call into the kernel. It calls into the kernel only when a thread must sleep.)" data-wrong="The difference comes from the coherence traffic in the hardware that shared writes cause. Memory chips and the kernel are not the reason. A mutex without contention usually does not call into the kernel."></div>
+  </div>
+
+  <h2><span class="step">4</span>Interview answer: say it aloud</h2>
+  <p>Interviewers frequently ask this question first. Say your answer aloud in less than 60 seconds, as if to an interviewer. Then type what you said.</p>
+  <div class="recall">
+    <p class="q">"What is the difference between a data race and a race condition? Give an example of each. How do you find each one?"</p>
+    <textarea placeholder="Your spoken answer, typed..."></textarea>
+    <div class="reveal">
+      <strong>A strong answer has these parts:</strong>
+      <ol>
+        <li><strong>Data race:</strong> two threads access the same memory location, at least one access is a write, and there is no happens-before relation. It is <em>undefined behavior</em>. Example: two threads do <code>++counter</code> on a plain <code>long</code>.</li>
+        <li><strong>Race condition:</strong> a logic bug where the correct result depends on the timing. It can occur when each access has a lock. Example: <code>if (!s.empty()) s.pop();</code> on a stack with an internal lock.</li>
+        <li><strong>How to find them:</strong> TSan finds data races at run time, but only on the code paths that the test executes. For race conditions, examine the design. Make interfaces that do the check and the action in one operation. Also use stress tests.</li>
+      </ol>
+      Extra point: say that "it gave the correct answer" proves nothing, because of undefined behavior and the optimizer.
+    </div>
+  </div>
+
+  <hr>
+  <h3>Primary source</h3>
+  <p>Read <strong>CCiA 2nd ed., §3.1 "Problems with sharing data between threads"</strong> again. Now you saw the bug yourself, so the text has more meaning. Also read §5.1.2 about memory locations. For the exact rule, read <a href="https://en.cppreference.com/w/cpp/language/memory_model">cppreference: Memory model → Threads and data races</a>.</p>
+
+  <div class="callout"><span class="label">When you finish, or when you cannot continue</span>
+    <p>Ask me any question. Paste your code, your TSan report, or your question into the chat. I give hints and questions, not finished code.</p>
+    <p>To complete the lesson, send me these three items:</p>
+    <ol>
+      <li>Your predictions, and the results that you got.</li>
+      <li>Your three times.</li>
+      <li>Your typed interview answer.</li>
+    </ol>
+    <p>I examine them and record what you know. This record sets the speed of the next lessons.</p>
+  </div>
+
+  <div class="nav"><a href="../reference/roadmap.html">← Course map</a><span class="muted">Next: Lesson 2, thread lifetimes (after your report)</span></div>
+</main>
+<script src="../assets/lesson.js"></script>
+</body>
+</html>

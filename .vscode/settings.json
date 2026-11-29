@@ -1,0 +1,6 @@
+{
+  // Hand-typed code only in this workspace: interview practice.
+  "editor.inlineSuggest.enabled": false,
+  "github.copilot.enable": { "*": false },
+  "cmake.useCMakePresets": "always"
+}
