@@ -20,5 +20,6 @@
 ## Workspace conventions
 
 - `labs/<name>/*.cpp` → executable `<name>` (see root CMakeLists.txt). Presets: debug, release, tsan, asan.
+- **Progress feedback loop:** I cannot see the browser. Each lesson has a "Report to your teacher" panel (from `assets/lesson.js`). The learner pastes the Markdown report into the chat. After each report: (1) give feedback in chat, with focus on the wrong quiz choices and the gaps in recall; (2) write a learning record only for real evidence (mastery, misconception, or gap); (3) update `reference/progress.html` when it exists. The learner wants me to know their strengths and weaknesses and guide them interactively.
 - Every lesson opens with retrieval questions from _earlier_ lessons (spacing), and ends with an "interview answer" the learner says aloud.
 - Glossary (`reference/glossary.html`) has not been started. Add terms only after the learner has used them correctly.

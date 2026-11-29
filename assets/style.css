@@ -148,3 +148,12 @@ th { font: 600 .72rem "JetBrains Mono", monospace; letter-spacing: .06em; text-t
   a { color: inherit; }
   pre, .callout, .quiz, .recall { break-inside: avoid; }
 }
+
+/* ---------- Teacher report panel (lesson.js) ---------- */
+.report { border: 1.5px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; margin: 2.5rem 0 1rem; }
+.report h2 { margin-top: 0; }
+.report textarea { width: 100%; min-height: 6rem; font: .85rem "JetBrains Mono", monospace;
+  background: var(--code-bg); color: var(--fg); border: 1px solid var(--rule); border-radius: 4px; padding: .6rem; }
+.report .report-out { min-height: 12rem; margin-top: .6rem; }
+.report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+@media print { .report { display: none; } }
