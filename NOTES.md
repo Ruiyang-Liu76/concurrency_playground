@@ -3,10 +3,36 @@
 ## Learner preferences
 
 - **Writing rule (standing, set 2026-11-29): use ASD-STE100 Simplified Technical English** in all chat output and in every file the learner reads (lessons, reference pages, MISSION, RESOURCES, README, quiz text). Main rules: procedural sentences ≤ 20 words and descriptive ≤ 25; one instruction per sentence, in the imperative; active voice; simple tenses only; no -ing forms except technical names; no contractions; articles kept; one meaning per word; paragraphs ≤ 6 sentences; steps as vertical lists; a warning comes before the step it applies to. Technical names (mutex, data race, `seq_cst`) are allowed.
+- **Question style (learned 2026-11-29):** abstract prompts like "Use X to explain Y" do not work for this learner. They answered "what should I do?" and "what is the question?". Give concrete, small, fill-in questions: numbered sub-steps, a timeline table with blanks, answers as a number or a short phrase. Make the questions harder later, when the learner shows mastery.
 - Wants to be _taught_, not handed answers. Guide with questions and hints, and never write the lab solutions.
 - Rule: lab code is **hand-typed without AI or autocomplete**. Recall has eroded from a year of AI-generated code, and interviews are whiteboard / plain-editor. When reviewing, critique their code. Don't rewrite it.
 - Time budget: 1–4 h/week. Keep lessons ≤ 45 min with one tangible win each.
 - Larger projects should be HFT / hedge-fund flavoured (market data, order books, SPSC pipelines, latency histograms).
+
+## Resume point (2026-11-29)
+
+Lab 1 is not finished. The session took 1.5 h against a 45 min plan, and the learner was frustrated by this.
+- **Done:** racy mode, debug vs. release, the -O3 asm, the TSan report, the register/memory model (LR 0005), and `argv` modes. The mutex mode is correct but coarse: the `lock_guard` is outside the loop (line 22).
+- **Next session (plan 30–40 min):**
+  1. Warm-up recall, 5 min: (a) what `str` does to memory; (b) why -O3 hid the race; (c) does TSan change the program semantics?
+  2. Move the lock inside the loop. Predict, then measure.
+  3. The atomic mode, then the local mode.
+  4. The report panel.
+  5. Leave the interview answer for the start of Lesson 2 if time is short.
+
+## Pacing rule (learned 2026-11-29)
+
+- Lesson 1 was too large for a learner who is new to `std::thread`. It also had detours: the `for` bug, the wrong binary, the TSan misconception. These detours had high value, but no time budget.
+- From now on:
+  - Keep each lesson to **one lab step plus one concept**.
+  - Put a "stop point" in each lesson where the learner can stop with a complete result.
+  - At approximately 40 minutes, say so and offer to stop.
+  - Put detours in the deferred list, not into the current session.
+
+## Deferred items (add to a future lesson)
+
+- **std::ref experiment** (deferred by the learner on 2026-11-29, during Lab 1). `void add(long& total, int n)` with `std::thread t(add, total, 5);`. The learner must predict whether it compiles, then try it. Verified on this Mac: it does NOT compile (libc++ static_assert `__is_invocable_v<void (*)(long &, int), long, int>`). Then ask why the standard copies arguments by default (detach + local variables), and when to use `std::ref` or a lambda capture. Put it in Lesson 2 (thread lifetimes), CCiA §2.2.
+- **Return values from threads:** the learner asked about them. Lesson 2: output parameter per thread. Phase 2: `std::async` / `std::future`, and exception propagation.
 
 ## Environment facts (verified 2026-11-28)
 
@@ -18,6 +44,11 @@
 - macOS has no thread affinity pinning and no `perf`. Latency work in Phase 4+ needs x86 Linux.
 
 ## Workspace conventions
+
+- **End of each session (standing rule, set 2026-11-30):** commit all changes, including the learner's lab code, and push to the remote. The current branch is `course-setup`. Do this without asking.
+- **`PITFALLS.md` (standing rule):** after each session, add each coding error, wrong answer, and process mistake. Each item has the date, the lesson, what the learner did, the correct rule, and a status (Fixed / Check again / Open). When a later check shows mastery, update the status. Start each lesson with the "Check again" items, as spaced recall.
+- **Cheat sheets (standing rule):** each lesson has a cheat sheet in `cheatsheets/NNNN-<slug>.md`. It is the compressed summary of the lesson, with the learner's own numbers and a self-test with hidden answers. Write it at the end of the lesson, from what actually occurred. Each lesson HTML has a "Cheat sheet" section that links to it.
+- **Format:** the learner reads on GitHub. Lessons stay HTML because they are interactive. All other human-read docs (reference, cheat sheets, pitfalls) are Markdown.
 
 - `labs/<name>/*.cpp` → executable `<name>` (see root CMakeLists.txt). Presets: debug, release, tsan, asan.
 - **Progress feedback loop:** I cannot see the browser. Each lesson has a "Report to your teacher" panel (from `assets/lesson.js`). The learner pastes the Markdown report into the chat. After each report: (1) give feedback in chat, with focus on the wrong quiz choices and the gaps in recall; (2) write a learning record only for real evidence (mastery, misconception, or gap); (3) update `reference/progress.html` when it exists. The learner wants me to know their strengths and weaknesses and guide them interactively.

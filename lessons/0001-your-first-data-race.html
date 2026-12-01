@@ -67,7 +67,7 @@ Thread B:     load 41 ── add → 42 ──────────── sto
   <p>Example: each operation has a lock, but the logic uses two locks. You call <code>empty()</code>, then you call <code>pop()</code>. A different thread can remove the last item between the two calls. CCiA §3.1.1 and §3.2.3 describe this problem. Lesson 3 is about it.</p>
 
   <h2><span class="step">2</span>Lab: write it, break it, prove it, fix it</h2>
-  <div class="callout"><span class="label">House rule</span>Type all the code yourself. The file <code>.vscode/settings.json</code> disables inline AI completion in this workspace. If an extension (for example, Copilot) still suggests code, disable it for this folder. The <a href="../reference/lab-toolkit.html">lab toolkit</a> gives all the build commands.</div>
+  <div class="callout"><span class="label">House rule</span>Type all the code yourself. The file <code>.vscode/settings.json</code> disables inline AI completion in this workspace. If an extension (for example, Copilot) still suggests code, disable it for this folder. The <a href="../reference/lab-toolkit.md">lab toolkit</a> gives all the build commands.</div>
 
   <h3>Specification: <code>labs/01-race/main.cpp</code></h3>
   <ul>
@@ -96,7 +96,7 @@ Thread B:     load 41 ── add → 42 ──────────── sto
       </div>
     </li>
     <li>
-      <strong>Prove the data race with a tool, not with the output.</strong> Build with the <code>tsan</code> preset and run the <code>racy</code> mode. Use the <a href="../reference/lab-toolkit.html">TSan guide</a> to find these items: (a) the two conflicting accesses, (b) their line numbers, (c) the variable. Note: TSan finds the data race also at -O2, where the output looked correct.
+      <strong>Prove the data race with a tool, not with the output.</strong> Build with the <code>tsan</code> preset and run the <code>racy</code> mode. Use the <a href="../reference/lab-toolkit.md">TSan guide</a> to find these items: (a) the two conflicting accesses, (b) their line numbers, (c) the variable. Note: TSan finds the data race also at -O2, where the output looked correct.
     </li>
     <li>
       <strong>Fix the data race in three ways.</strong> Add each fix as a new mode in the same file:
@@ -108,7 +108,7 @@ Thread B:     load 41 ── add → 42 ──────────── sto
       Run each fix with the <code>tsan</code> preset. Each fix must print the correct total <em>and</em> give zero TSan warnings.
     </li>
     <li>
-      <strong>Predict the cost, then measure it.</strong> Put the <a href="../reference/lab-toolkit.html">timer code</a> around the thread work. Print the time in microseconds.
+      <strong>Predict the cost, then measure it.</strong> Put the <a href="../reference/lab-toolkit.md">timer code</a> around the thread work. Print the time in microseconds.
       <div class="predict">
         <p class="q">Put <code>mutex</code>, <code>atomic</code> and <code>local</code> in sequence, from fastest to slowest, in the <code>release</code> build. How many times slower is the slowest mode than the fastest mode? Make a guess.</p>
         <textarea placeholder="fastest ... slowest, ratio ~ ...x"></textarea>
@@ -175,6 +175,17 @@ Thread B:     load 41 ── add → 42 ──────────── sto
     </div>
   </div>
 
+  <h2><span class="step">5</span>Cheat sheet</h2>
+  <p>The summary of this lesson is in a Markdown file, which you can read on GitHub: <a href="../cheatsheets/0001-your-first-data-race.md"><code>cheatsheets/0001-your-first-data-race.md</code></a>. It contains these items:</p>
+  <ul>
+    <li>The data race definition, and a table that compares data races with race conditions.</li>
+    <li>The register and memory rules for <code>ldr</code> / <code>add</code> / <code>str</code>.</li>
+    <li>Thread basics (construct, arguments, move-only, join).</li>
+    <li>Your measurements, and the interview answer template.</li>
+    <li>A self-test with five questions.</li>
+  </ul>
+  <p>Read it again in one week. Also read the items for this lesson in <a href="../PITFALLS.md"><code>PITFALLS.md</code></a>.</p>
+
   <hr>
   <h3>Primary source</h3>
   <p>Read <strong>CCiA 2nd ed., §3.1 "Problems with sharing data between threads"</strong> again. Now you saw the bug yourself, so the text has more meaning. Also read §5.1.2 about memory locations. For the exact rule, read <a href="https://en.cppreference.com/w/cpp/language/memory_model">cppreference: Memory model → Threads and data races</a>.</p>
@@ -189,7 +200,7 @@ Thread B:     load 41 ── add → 42 ──────────── sto
     <p>The report adds your quiz choices and your typed answers automatically. I examine the report and record what you know. This record sets the speed of the next lessons.</p>
   </div>
 
-  <div class="nav"><a href="../reference/roadmap.html">← Course map</a><span class="muted">Next: Lesson 2, thread lifetimes (after your report)</span></div>
+  <div class="nav"><a href="../reference/roadmap.md">← Course map</a><span class="muted">Next: Lesson 2, thread lifetimes (after your report)</span></div>
 </main>
 <script src="../assets/lesson.js"></script>
 </body>
