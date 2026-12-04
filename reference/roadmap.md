@@ -22,6 +22,7 @@ Each phase gives you the words and skills that the next phase needs. The weeks a
 | Lesson | Status | Cheat sheet |
 | --- | --- | --- |
 | 1. Your first data race | Done (2026-11-30). Interview answer: retry at the start of Lesson 2. | [0001](../cheatsheets/0001-your-first-data-race.md) |
+| 2. Thread lifetimes | Done (2026-12-04). ASan report answers and the `static` question are open. | [0002](../cheatsheets/0002-thread-lifetimes.md) |
 
 My mistakes and wrong answers are in [PITFALLS.md](../PITFALLS.md).
 
@@ -32,7 +33,7 @@ My mistakes and wrong answers are in [PITFALLS.md](../PITFALLS.md).
 Book: CCiA chapters 1–3. Read them again during the labs.
 
 - **L1** [Your first data race](../lessons/0001-your-first-data-race.html): TSan, `-O0` compared with `-O3`, and three fixes with measured times.
-- **L2** Thread lifetimes: join and detach, references to destroyed objects, `std::ref`, `jthread`, exceptions. Break the code on purpose, then let ASan find the bug.
+- **L2** [Thread lifetimes](../lessons/0002-thread-lifetimes.html): join and detach, references to destroyed objects, `std::ref`, `jthread`, exceptions. Break the code on purpose, then let ASan find the bug.
 - **L3** Interface races: why `top()` + `pop()` is not safe, also with a mutex. Write a thread-safe stack by hand.
 - **L4** Deadlock: make a deadlock with bank transfers. Fix it with a lock order, with `std::scoped_lock`, and with a hierarchical mutex.
 - **Test** Write a thread-safe stack in an empty file in 15 minutes. Then explain aloud the difference between a data race and a race condition.

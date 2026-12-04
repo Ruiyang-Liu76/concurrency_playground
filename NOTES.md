@@ -9,16 +9,12 @@
 - Time budget: 1–4 h/week. Keep lessons ≤ 45 min with one tangible win each.
 - Larger projects should be HFT / hedge-fund flavoured (market data, order books, SPSC pipelines, latency histograms).
 
-## Resume point (2026-11-29)
+## Resume point (2026-12-04)
 
-Lab 1 is not finished. The session took 1.5 h against a 45 min plan, and the learner was frustrated by this.
-- **Done:** racy mode, debug vs. release, the -O3 asm, the TSan report, the register/memory model (LR 0005), and `argv` modes. The mutex mode is correct but coarse: the `lock_guard` is outside the loop (line 22).
-- **Next session (plan 30–40 min):**
-  1. Warm-up recall, 5 min: (a) what `str` does to memory; (b) why -O3 hid the race; (c) does TSan change the program semantics?
-  2. Move the lock inside the loop. Predict, then measure.
-  3. The atomic mode, then the local mode.
-  4. The report panel.
-  5. Leave the interview answer for the start of Lesson 2 if time is short.
+Lesson 2 (thread lifetimes) is done. The learner sent the report. Cheat sheet 0002 and LR 0008 are written.
+- **Open from Lesson 2:** (1) the three ASan report items (error type, line, function); (2) "two workers with `static total`: what bug?"; (3) the `join`/`jthread` fix in Step 3 (the learner used `static`); (4) `<chrono>` is missing in `labs/02-lifetimes/main.cpp`.
+- **Next: Lesson 3 (interface races, thread-safe stack).** Warm-up: "happens before" (fill-in), the open items above, and the copy-rule rvalue reason.
+- The Lesson 1 cache-line question is still not answered ("how to make it much faster?"). The local mode answered it in practice. Drop it.
 
 ## Pacing rule (learned 2026-11-29)
 
@@ -31,8 +27,8 @@ Lab 1 is not finished. The session took 1.5 h against a 45 min plan, and the lea
 
 ## Deferred items (add to a future lesson)
 
-- **std::ref experiment** (deferred by the learner on 2026-11-29, during Lab 1). `void add(long& total, int n)` with `std::thread t(add, total, 5);`. The learner must predict whether it compiles, then try it. Verified on this Mac: it does NOT compile (libc++ static_assert `__is_invocable_v<void (*)(long &, int), long, int>`). Then ask why the standard copies arguments by default (detach + local variables), and when to use `std::ref` or a lambda capture. Put it in Lesson 2 (thread lifetimes), CCiA §2.2.
-- **Return values from threads:** the learner asked about them. Lesson 2: output parameter per thread. Phase 2: `std::async` / `std::future`, and exception propagation.
+- **DONE in Lesson 2 (2026-12-04): std::ref experiment** (deferred by the learner on 2026-11-29, during Lab 1). `void add(long& total, int n)` with `std::thread t(add, total, 5);`. The learner must predict whether it compiles, then try it. Verified on this Mac: it does NOT compile (libc++ static_assert `__is_invocable_v<void (*)(long &, int), long, int>`). Then ask why the standard copies arguments by default (detach + local variables), and when to use `std::ref` or a lambda capture. Put it in Lesson 2 (thread lifetimes), CCiA §2.2.
+- **Return values from threads:** the learner asked about them. Output parameter per thread: done in Lab 1 (`results[i]`). Phase 2: `std::async` / `std::future`, and exception propagation.
 
 ## Environment facts (verified 2026-11-28)
 

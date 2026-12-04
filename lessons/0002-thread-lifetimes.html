@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread Lifetimes</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<main>
+  <div class="kicker">Lesson 2 · Phase 1: Threads, races, mutexes</div>
+  <h1>Thread lifetimes</h1>
+  <p class="subtitle">A thread can live longer than the variables that it uses. Learn why <code>std::thread</code> copies its arguments. Then break this rule on purpose, and let AddressSanitizer find the bug.</p>
+  <div class="meta"><span>Time: 40 min (two stop points)</span><span>Book: CCiA §2.1–§2.2</span><span>Lab: <code>labs/02-lifetimes/</code></span><span id="quiz-score"></span></div>
+
+  <div class="callout rule">
+    <span class="label">Result of this lesson</span>
+    At the end of this lesson, you have these items:
+    <ul style="margin:.3rem 0 0">
+      <li>The answer to the deferred <code>std::ref</code> experiment, from your own compiler.</li>
+      <li>A program that writes to a destroyed variable, and an ASan report that proves it.</li>
+      <li>A fix that you can explain in one sentence.</li>
+    </ul>
+  </div>
+
+  <div class="callout"><span class="label">Time plan</span>
+    Warm-up 7 min → Knowledge 6 min → Step 1 (8 min) → <strong>Stop point A</strong> → Steps 2–3 (14 min) → <strong>Stop point B</strong> → Quiz and interview answer (5 min). If you stop at a stop point, send me the report. We continue in the next session.
+  </div>
+
+  <h2><span class="step">0</span>Warm-up: recall from Lesson 1</h2>
+  <p>Answer from memory. Do not look at the cheat sheet. Short answers are satisfactory.</p>
+
+  <div class="recall">
+    <p class="q">1. Interview retry. Fill in the blanks.<br>
+      (a) A data race needs these conditions: two threads access the same memory location, at least one access is a ____, at least one access is not ____, and there is no ____ relation.<br>
+      (b) A data race is ____ behavior.<br>
+      (c) An example of a race condition <em>without</em> a data race: ____.<br>
+      (d) Is a deadlock a race condition? Yes or no, and why?<br>
+      (e) TSan finds ____. To find race conditions, use ____.</p>
+    <textarea placeholder="(a) ...  (b) ...  (c) ...  (d) ...  (e) ..."></textarea>
+    <div class="reveal">
+      <p>(a) a <strong>write</strong>; not <strong>atomic</strong>; no <strong>happens-before</strong> relation.<br>
+      (b) <strong>undefined</strong> behavior. Any result is possible, not only a stale value. The folded loop in Lesson 1 showed this.<br>
+      (c) <code>if (!s.empty()) s.pop();</code> on a stack where each call has a lock. A different thread can pop between the two calls.<br>
+      (d) <strong>No.</strong> A deadlock is a <em>liveness</em> bug: the threads make no progress. A race condition is a <em>correctness</em> bug: the result is wrong, and it depends on the timing. Lesson 4 is about deadlock.<br>
+      (e) TSan finds <strong>data races</strong> (on the code paths that ran). For race conditions, use design review, interfaces that do the check and the action in one call, and stress tests.</p>
+    </div>
+  </div>
+
+  <div class="recall">
+    <p class="q">2. <code>std::thread t(f); vec.emplace_back(t);</code> does not compile. Why? Write one fix.</p>
+    <textarea placeholder="Why: ...   Fix: ..."></textarea>
+    <div class="reveal"><code>std::thread</code> is <strong>move-only</strong>. You cannot copy it, because two objects must not own one thread. Fix: <code>vec.emplace_back(std::move(t));</code>, or make the thread in place: <code>vec.emplace_back(f);</code>.</div>
+  </div>
+
+  <div class="recall">
+    <p class="q">3. At -O3, the racy counter printed 4,000,000. Complete this sentence: "The release build was correct and fast because the optimizer ____."</p>
+    <textarea placeholder="...because the optimizer ..."></textarea>
+    <div class="reveal">...because the optimizer <strong>did less work</strong>. It folded the loop into one load, one add of 1,000,000, and one store. Each thread finished before the next thread started. The optimizer never adds threads or locks. The data race is still there.</div>
+  </div>
+
+  <h2><span class="step">1</span>The necessary knowledge</h2>
+
+  <h3>A thread and its data have different lifetimes</h3>
+  <p>When you construct a <code>std::thread</code>, the new thread starts. After that, you must choose one of two operations:<sup class="cite"><a href="https://en.cppreference.com/w/cpp/thread/thread">[cppreference]</a></sup></p>
+  <ul>
+    <li><code>join()</code>: the current thread waits until the new thread finishes.</li>
+    <li><code>detach()</code>: nothing waits. The thread continues to run in the background. You cannot join it later.</li>
+  </ul>
+  <p>If you do neither, the destructor of <code>std::thread</code> calls <code>std::terminate()</code>. You recalled this rule at the start of Lesson 1.</p>
+
+  <div class="callout warn"><span class="label">Key rule</span>A thread must not use an object after the lifetime of that object ends. With <code>join()</code>, you control the time when the thread ends. With <code>detach()</code>, nothing makes sure that the thread ends first. CCiA §2.1.1 calls this problem "oops".</div>
+
+  <h3>Three ways a thread can get access to a caller's variable</h3>
+  <ul>
+    <li>A lambda that captures by reference: <code>[&amp;]</code> or <code>[&amp;total]</code>.</li>
+    <li>A pointer argument: <code>std::thread t(f, &amp;total);</code></li>
+    <li>A reference argument. Step 1 shows how this works.</li>
+  </ul>
+  <span class="sidenote">In Lab 1, your lambda captured <code>[&amp;results]</code>. This was safe, because <code>main</code> joined all the threads before <code>results</code> was destroyed. The capture is not the problem. The problem is a thread that lives longer than the object.</span>
+
+  <h3><code>std::jthread</code> (C++20)</h3>
+  <p>The destructor of <code>std::jthread</code> calls <code>join()</code> automatically.<sup class="cite"><a href="https://en.cppreference.com/w/cpp/thread/jthread">[cppreference]</a></sup> It also requests a stop through a <code>std::stop_token</code>. Phase 2 uses the stop token. In this lesson, use <code>std::jthread</code> only as "a thread that always joins".</p>
+
+  <h2><span class="step">2</span>Lab: the copy rule, then a destroyed variable</h2>
+  <div class="callout"><span class="label">House rule</span>Type all the code yourself. Make a new folder <code>labs/02-lifetimes/</code> with a file <code>main.cpp</code>. After you make the folder, run <code>cmake --preset debug</code> again, so that CMake finds the new lab. The <a href="../reference/lab-toolkit.md">lab toolkit</a> gives all the build commands.</div>
+
+  <ol class="steps">
+    <li>
+      <strong>The deferred <code>std::ref</code> experiment (8 min).</strong> Write this specification:
+      <ul>
+        <li>A function <code>void add(long&amp; total, int n)</code> that does <code>total += n;</code>.</li>
+        <li>In <code>main</code>: <code>long total = 0;</code>, then <code>std::thread t(add, total, 5);</code>, then <code>t.join();</code>, then print <code>total</code>.</li>
+      </ul>
+      <div class="predict">
+        <p class="q">Before you build: (a) Does it compile? (b) If it compiles, what does it print: 0 or 5?</p>
+        <textarea placeholder="(a) compiles? ...   (b) prints ..."></textarea>
+        <div class="reveal">
+          <p><strong>Build it now with the <code>debug</code> preset, before you read more.</strong> Find the line in the error that contains <code>__is_invocable_v</code>. You saw this text one time in Lab 1. Where?</p>
+          <p>It does <strong>not</strong> compile. The <code>std::thread</code> constructor <em>copies</em> each argument into storage that the new thread owns. Then it gives the copies to the function as temporary values (rvalues).<sup class="cite"><a href="https://en.cppreference.com/w/cpp/thread/thread/thread">[cppreference]</a></sup> A <code>long&amp;</code> parameter cannot bind to a temporary value. Thus, libc++ stops the build with a <code>static_assert</code>.</p>
+          <p>This is good: the compiler stopped you. If the parameter was <code>const long&amp;</code>, the code compiles, and <code>add</code> reads the <em>copy</em>, not your variable.</p>
+          <p><strong>The fix:</strong> wrap the argument: <code>std::thread t(add, std::ref(total), 5);</code>. Make this change. Run it. It must print 5.</p>
+        </div>
+      </div>
+      <div class="recall">
+        <p class="q">Why does the standard copy arguments by default? Use the key rule from Section 1. One sentence.</p>
+        <textarea placeholder="Because a thread can ..."></textarea>
+        <div class="reveal">Because a thread can live longer than the caller's local variables (for example, after <code>detach()</code>). A copy belongs to the thread, so it is always safe. When you write <code>std::ref</code>, you tell the compiler: "I make sure that this variable lives long enough." CCiA §2.2 describes this rule.</div>
+      </div>
+      <div class="callout"><span class="label">Stop point A</span>You have a complete result: the <code>std::ref</code> experiment is closed. If you have less than 15 minutes, stop here and send me the report.</div>
+    </li>
+
+    <li>
+      <strong>Break the rule on purpose (10 min).</strong> Change the program to this specification:
+      <ul>
+        <li>Change <code>add</code>. It does three operations, in this sequence: (1) sleep for 100 ms: <code>std::this_thread::sleep_for(std::chrono::milliseconds(100));</code> (include <code>&lt;chrono&gt;</code>); (2) <code>total += n;</code>; (3) print <code>"worker: total = "</code> and the value of <code>total</code>. <strong>The print is inside <code>add</code></strong>, so the worker thread prints the value that it wrote.</li>
+        <li>A new function <code>void start_worker()</code>. It declares a local <code>long total = 0;</code>, starts <code>std::thread t(add, std::ref(total), 5);</code>, and calls <code>t.detach();</code>. It does not print.</li>
+        <li><code>main</code> calls <code>start_worker()</code>, sleeps for 300 ms, and prints <code>"done"</code>.</li>
+      </ul>
+      <div class="predict">
+        <p class="q">Build with the <code>debug</code> preset and run 3 times. Predict: what does the worker print for <code>total</code>? Does the program crash?</p>
+        <textarea placeholder="worker prints ...   crash? ..."></textarea>
+        <div class="reveal">
+          <p><strong>Run it 3 times now, before you read more.</strong></p>
+          <p>On my M2 test, it printed numbers like <code>6156117821</code>, not 5, and it did not crash. Then it printed <code>done</code>. Why: <code>start_worker()</code> returned after <code>detach()</code>, so <code>total</code> was destroyed. Then <code>main</code> used the same stack memory for other data. 100 ms later, the worker read and wrote this memory. The bug is silent: no crash and no error message. It can damage the data of a different function.</p>
+          <p><strong>Now prove it with a tool.</strong> Build with the <code>asan</code> preset. Run with an extra option:</p>
+          <pre>cmake --preset asan &amp;&amp; cmake --build --preset asan
+ASAN_OPTIONS=detect_stack_use_after_return=1 ./build/asan/02-lifetimes</pre>
+          <p>Find these items in the report: (a) the error type in the first line, (b) the line in your code where the worker accessed the memory, (c) the function whose stack frame owned the memory.</p>
+          <p class="small">Without this option, ASan on macOS gives a less clear name, for example "stack-buffer-underflow" or "stack-use-after-scope". The option makes ASan keep the frames of returned functions, so it can see this bug exactly.<sup class="cite"><a href="https://clang.llvm.org/docs/AddressSanitizer.html">[clang docs]</a></sup></p>
+        </div>
+      </div>
+    </li>
+
+    <li>
+      <strong>Fix it (4 min).</strong> Change only <code>start_worker()</code>. Find a fix that uses <em>one</em> change. Build with the <code>asan</code> preset and run with the same option. The worker must print 5, and ASan must give no report.
+      <details><summary class="small">Hint (no code). Use it only after 3 minutes without progress.</summary>
+        <p class="small">Use the key rule from Section 1. Which operation makes <code>start_worker()</code> wait until the worker finishes? Is there a thread type that does this operation in its destructor?</p>
+      </details>
+      <div class="callout"><span class="label">Stop point B</span>The lab is complete. If you have less than 5 minutes, stop here and send me the report.</div>
+    </li>
+  </ol>
+
+  <h2><span class="step">3</span>Test your knowledge</h2>
+
+  <div class="quiz" data-answer="2">
+    <p class="q"><code>void f(int&amp; x);</code> and <code>int v = 0;</code>. What occurs with <code>std::thread t(f, v);</code>?</p>
+    <button class="opt">It compiles, and f changes v directly</button>
+    <button class="opt">It compiles, and f changes a temporary</button>
+    <button class="opt">The build stops with an error message</button>
+    <button class="opt">It compiles, but it crashes at run</button>
+    <div class="feedback" data-right="The constructor copies v and gives the copy as an rvalue. A non-const int&amp; cannot bind to an rvalue, so the build stops. Use std::ref(v) when you really want a reference." data-wrong="Think about what the std::thread constructor does with each argument before the new thread calls f. Then ask: can an int&amp; parameter bind to that value?"></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <p class="q">After <code>t.detach()</code>, which statement is true?</p>
+    <button class="opt">Nothing waits for the thread to finish</button>
+    <button class="opt">The thread stops when t is destroyed</button>
+    <button class="opt">The thread gets copies of all references</button>
+    <button class="opt">The main thread must call join later</button>
+    <div class="feedback" data-right="After detach(), the std::thread object no longer owns the thread, and nothing can join it. The thread continues to run. Thus, all the data that it uses must live long enough by other means." data-wrong="detach() releases the ownership. After that, t is not joinable, and its destructor does not affect the thread. detach() does not change the references that the thread already has."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <p class="q"><code>start_worker()</code> has a local <code>total</code>, gives <code>std::ref(total)</code> to a thread, and detaches. Which change makes it safe?</p>
+    <button class="opt">Use a lambda that captures total by reference</button>
+    <button class="opt">Make total an atomic long instead of long</button>
+    <button class="opt">Add a short sleep before the function returns</button>
+    <button class="opt">Replace detach with a join in this function</button>
+    <div class="feedback" data-right="join() makes start_worker() wait, so the worker ends before total is destroyed. A std::jthread does the same in its destructor." data-wrong="A lambda capture by reference has the same problem. An atomic prevents data races, but not use after destruction. A sleep only changes the timing, and it proves nothing. Find the change that controls the order of the two lifetimes."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <p class="q">Why does <code>std::thread</code> copy its arguments by default?</p>
+    <button class="opt">Copies are faster than references for all types</button>
+    <button class="opt">The thread can outlive the caller's local variables</button>
+    <button class="opt">References cannot cross from one thread to another</button>
+    <button class="opt">The standard forbids shared memory between two threads</button>
+    <div class="feedback" data-right="A copy belongs to the thread, so it lives as long as the thread needs it. std::ref is an explicit statement: &quot;I make sure that this object lives long enough.&quot;" data-wrong="Threads in one process share all memory, and references work across threads. The reason is about lifetime: what occurs if the caller returns before the thread uses the argument?"></div>
+  </div>
+
+  <h2><span class="step">4</span>Interview answer: say it aloud</h2>
+  <p>Say your answer aloud in less than 60 seconds. Use the structure: <strong>what occurs → why → how to prevent it → how to find it</strong>. Then type what you said.</p>
+  <div class="recall">
+    <p class="q">"You want a thread to update a local variable of the caller. How do you pass it, and what can go wrong?"</p>
+    <textarea placeholder="Your spoken answer, typed..."></textarea>
+    <div class="reveal">
+      <strong>A strong answer has these parts:</strong>
+      <ol>
+        <li><strong>What occurs:</strong> <code>std::thread</code> copies its arguments. A <code>T&amp;</code> parameter does not compile without <code>std::ref</code>. A <code>const T&amp;</code> parameter reads a copy, silently.</li>
+        <li><strong>Why:</strong> the thread can live longer than the caller's stack frame. A copy is always safe.</li>
+        <li><strong>The danger:</strong> with <code>std::ref</code>, a pointer, or a <code>[&amp;]</code> capture, the thread must end before the variable is destroyed. With <code>detach()</code>, nothing makes sure of this. The result is undefined behavior: garbage values or damaged stack data, with no crash.</li>
+        <li><strong>Prevention:</strong> join before the scope ends. Use <code>std::jthread</code> or an RAII guard, so that the join also occurs when an exception occurs (CCiA §2.1.3). Avoid <code>detach()</code> with references to local variables.</li>
+        <li><strong>How to find it:</strong> AddressSanitizer reports "stack-use-after-return" or "heap-use-after-free".</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2><span class="step">5</span>Cheat sheet</h2>
+  <p>I write the cheat sheet at the end of this session, from what you actually did: <a href="../cheatsheets/0002-thread-lifetimes.md"><code>cheatsheets/0002-thread-lifetimes.md</code></a>. Read it again in one week. Also read the items for this lesson in <a href="../PITFALLS.md"><code>PITFALLS.md</code></a>.</p>
+
+  <hr>
+  <h3>Primary source</h3>
+  <p>Read <strong>CCiA 2nd ed., §2.1 "Basic thread management"</strong> and <strong>§2.2 "Passing arguments to a thread function"</strong> again. Listing 2.1 is the same bug as your Step 2. Also read <a href="https://en.cppreference.com/w/cpp/thread/thread/thread">cppreference: std::thread constructor</a>, the "Notes" section.</p>
+
+  <div class="callout"><span class="label">When you finish, or when you cannot continue</span>
+    <p>Ask me any question. Paste your code, your compiler error, or your ASan report into the chat. I give hints and questions, not finished code.</p>
+    <p>To complete the lesson, use the <strong>Report to your teacher</strong> panel below. Write these items in the box:</p>
+    <ol>
+      <li>Your three answers from the ASan report: (a) error type, (b) your line, (c) the function.</li>
+      <li>Your fix in Step 3, in one sentence.</li>
+      <li>The stop point where you stopped.</li>
+    </ol>
+  </div>
+
+  <div class="nav"><a href="0001-your-first-data-race.html">← Lesson 1</a><a href="../reference/roadmap.md">Course map</a><span class="muted">Next: Lesson 3, interface races (after your report)</span></div>
+</main>
+<script src="../assets/lesson.js"></script>
+</body>
+</html>
