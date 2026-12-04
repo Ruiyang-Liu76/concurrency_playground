@@ -19,8 +19,7 @@ void start_worker() {
     // long total = 0;
     long total = 0;
     std::thread t(add, std::ref(total), 5);
-    t.detach();
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    t.join();
     // start_worker returned, destorying total local var, but t is still running and using the total var address
 }
 

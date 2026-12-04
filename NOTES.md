@@ -12,7 +12,7 @@
 ## Resume point (2026-12-04)
 
 Lesson 2 (thread lifetimes) is done. The learner sent the report. Cheat sheet 0002 and LR 0008 are written.
-- **Open from Lesson 2:** (1) the three ASan report items (error type, line, function); (2) "two workers with `static total`: what bug?"; (3) the `join`/`jthread` fix in Step 3 (the learner used `static`); (4) `<chrono>` is missing in `labs/02-lifetimes/main.cpp`.
+- **Open from Lesson 2:** (1) the three ASan report items (error type, line, function); (2) "two workers with `static total`: what bug?"; (3) DONE: the `static` data race was named, and Step 3 is fixed with `join()` (after a sleep attempt); (4) DONE: `<chrono>` added. Only (1) is still open.
 - **Next: Lesson 3 (interface races, thread-safe stack).** Warm-up: "happens before" (fill-in), the open items above, and the copy-rule rvalue reason.
 - The Lesson 1 cache-line question is still not answered ("how to make it much faster?"). The local mode answered it in practice. Drop it.
 
