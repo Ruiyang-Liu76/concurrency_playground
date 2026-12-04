@@ -22,7 +22,7 @@ Each phase gives you the words and skills that the next phase needs. The weeks a
 | Lesson | Status | Cheat sheet |
 | --- | --- | --- |
 | 1. Your first data race | Done (2026-11-30). Interview answer: retry at the start of Lesson 2. | [0001](../cheatsheets/0001-your-first-data-race.md) |
-| 2. Thread lifetimes | Done (2026-12-04). Step 3 fixed with `join()`. The ASan report answers are open. | [0002](../cheatsheets/0002-thread-lifetimes.md) |
+| 2. Thread lifetimes | Done (2026-12-04). Complete. Step 3 fixed with `join()`. | [0002](../cheatsheets/0002-thread-lifetimes.md) |
 
 My mistakes and wrong answers are in [PITFALLS.md](../PITFALLS.md).
 
