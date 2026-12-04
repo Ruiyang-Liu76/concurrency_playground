@@ -41,7 +41,7 @@ Lesson 2 (thread lifetimes) is done. The learner sent the report. Cheat sheet 00
 
 ## Workspace conventions
 
-- **End of each session (standing rule, set 2026-11-30):** commit all changes, including the learner's lab code, and push to the remote. The current branch is `course-setup`. Do this without asking.
+- **End of each session (standing rule, set 2026-11-30):** commit all changes, including the learner's lab code, and push to the remote. Work and push directly on `main` (the learner asked for this on 2026-12-04). The old `course-setup` branch is merged. Do this without asking.
 - **`PITFALLS.md` (standing rule):** after each session, add each coding error, wrong answer, and process mistake. Each item has the date, the lesson, what the learner did, the correct rule, and a status (Fixed / Check again / Open). When a later check shows mastery, update the status. Start each lesson with the "Check again" items, as spaced recall.
 - **Cheat sheets (standing rule):** each lesson has a cheat sheet in `cheatsheets/NNNN-<slug>.md`. It is the compressed summary of the lesson, with the learner's own numbers and a self-test with hidden answers. Write it at the end of the lesson, from what actually occurred. Each lesson HTML has a "Cheat sheet" section that links to it.
 - **Format:** the learner reads on GitHub. Lessons stay HTML because they are interactive. All other human-read docs (reference, cheat sheets, pitfalls) are Markdown.
