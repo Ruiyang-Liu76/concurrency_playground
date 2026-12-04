@@ -3,6 +3,7 @@
 
 #include <thread>
 #include <iostream>
+#include <chrono>
 
 void add(long& total, int n) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -15,9 +16,11 @@ void add(long& total, int n) {
 // main calls start_worker(), sleeps for 300 ms, and prints "done".
 
 void start_worker() {
-    static long total = 0;
+    // long total = 0;
+    long total = 0;
     std::thread t(add, std::ref(total), 5);
     t.detach();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
     // start_worker returned, destorying total local var, but t is still running and using the total var address
 }
 

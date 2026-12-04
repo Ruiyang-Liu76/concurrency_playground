@@ -23,8 +23,9 @@ Status values:
 | 2026-11-30 | 1 | The lambda had a parameter `int index`, but the thread constructor gave no argument (`static assertion failed: __is_invocable_v`). | Give the argument after the function: `std::thread t(f, i)`, or capture by value: `[i]`. | Check again |
 | 2026-11-30 | 1 | `vec.emplace_back(t)` with a named `std::thread t`. Error: `no matching function for call to '__construct_at'`. | `std::thread` is move-only. Use `std::move(t)`, or `vec.emplace_back(f, i)`. | Fixed (correct on 2026-12-04) |
 | 2026-12-04 | 2 | Printed `total` in `start_worker()` directly after `detach()`. (The lesson text was not clear.) | The result of a thread is ready only after `join()`. A read before that is a data race, and it shows the old value. | Check again |
-| 2026-12-04 | 2 | Used `std::chrono` without `#include <chrono>` (it compiled through `<thread>`). Same error as `<vector>` in Lesson 1. | Include each header that you use. Do not depend on indirect includes. | Open (repeated) |
-| 2026-12-04 | 2 | Fixed the dangling reference with `static long total`. | It fixes the lifetime, but all calls share one variable. Two workers then have a data race. Fix the lifetime order instead: `join()` or `std::jthread`. | Open |
+| 2026-12-04 | 2 | Used `std::chrono` without `#include <chrono>` (it compiled through `<thread>`). Same error as `<vector>` in Lesson 1. | Include each header that you use. Do not depend on indirect includes. | Check again (added on 2026-12-04) |
+| 2026-12-04 | 2 | Fixed the dangling reference with a 300 ms sleep in `start_worker()` after `detach()`. ASan gave no report, by timing only. | A sleep changes the timing, but it never gives an order. Under load, the thread can be later than any sleep. Use `join()` or `std::jthread`. | Open |
+| 2026-12-04 | 2 | Fixed the dangling reference with `static long total`. | It fixes the lifetime, but all calls share one variable. Two workers then have a data race. Fix the lifetime order instead: `join()` or `std::jthread`. | Check again (learner named the data race on 2026-12-04) |
 
 ## Wrong answers and misconceptions
 
